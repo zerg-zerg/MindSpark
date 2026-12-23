@@ -7956,6 +7956,20 @@ function syncBreadcrumb(){
 /* ============================================================
    MAPS - list / create / load / delete
    ============================================================ */
+// Private maps keep their id in ?map=<id> (a query parameter, not a path) so a
+// refresh or bookmark reopens the same map. A query works on every deployment:
+// static hosting has no SPA fallback for /m/<id> style paths, server.js already
+// returns /?map=<id> from /api/import, and the existing #view=/#shared=/#live=
+// hash routes stay untouched. replaceState keeps the URL current without
+// piling up one browser-history entry per map click.
+function setMapUrl(id){
+  try{
+    const u=new URL(location.href);
+    if(id) u.searchParams.set('map', id); else u.searchParams.delete('map');
+    const next=u.pathname+u.search+u.hash;
+    if(next !== location.pathname+location.search+location.hash) history.replaceState(null,'',next);
+  }catch(e){}   // cosmetic URL sync - the map switch itself already succeeded
+}
 // Per-map "⋮" menu (Duplicate / Delete) for the sidebar - one open at a time,
 // closes on outside click / scroll / blur. Frees row width for the map title.
 let _rowPop=null, _rowPopOut=null;
@@ -8012,7 +8026,7 @@ function openRowMenu(btn, m){
     // here leaves everything as it was - and must be said, not implied away.
     try{ await Store.remove(m.id); }
     catch(e){ toast('Could not delete the map: '+((e && e.message) || e)); return; }
-    if(map && map.id===m.id){ map=null; render(); }
+    if(map && map.id===m.id){ map=null; render(); setMapUrl(null); }
     refreshList(); toast('Map deleted');
   };
   _rowPop=pop;
@@ -8604,6 +8618,7 @@ async function createMapFromTemplate(templateId){
   pushHistory();
   $('#mapTitle').value = map.title;
   autoLayout(); fit();
+  setMapUrl(map.id);
   if(tabsEnabled){ openMapInTab(map); scheduleSave(); return; }   // new map opens as a tab
   scheduleSave(); refreshList();
 }
@@ -8769,6 +8784,7 @@ function createMap(){
   map=m; sel=rid; history=[]; hpos=-1; pushHistory();
   $('#mapTitle').value=map.title;
   autoLayout();
+  setMapUrl(id);
   if(tabsEnabled){ openMapInTab(map); scheduleSave(); return; }   // tabbed workspace: new map opens as its own tab
   // Default new maps to 100% zoom, centred on the root
   view.k=1;
@@ -8814,6 +8830,7 @@ async function loadMap(id){
   else if(userZoom!=null && !_imported){ view.k=userZoom; recenter(); }
   else fit();
   refreshList();
+  setMapUrl(map.id);
   if(mdMode) syncTextFromMap();   // keep the Markdown editor in sync when switching maps
   return true;
 }
@@ -15318,6 +15335,7 @@ function _activateTab(i){
   hpos=0; updateUndo();
   $('#mapTitle').value=map.title;
   _tabActive=i;
+  setMapUrl(map.id);
   render();
   if(_imported){ balanceRootSides(); autoLayout(); }
   const saved=loadMapView(map.id);
@@ -17361,6 +17379,7 @@ async function seedDemoMap(){
   map = demo; sel = null;
   history=[]; hpos=-1; pushHistory();
   $('#mapTitle').value = map.title || 'ML - Overview (Demo)';
+  setMapUrl(map.id);
   autoLayout();
   const savedV=loadMapView(map.id);
   if(savedV) applyMapView(savedV); else fit();
@@ -17377,7 +17396,13 @@ async function _proceedBoot(){
   loadUserTemplates();   // merge any saved "My templates" into the catalog
   // A shared map queued for copying takes priority over loading the last map.
   if(await consumePendingImport()) return;
-  try{ const _mid=new URLSearchParams(location.search).get('map'); if(_mid && await loadMap(_mid)) return; }catch(e){ if(window.MINDSPARK_HOST) throw e; }
+  // ?map=<id> opens that map directly when it exists for the signed-in account.
+  // Restrict to characters a real map id can contain: it is also a store key
+  // and a file path, and a missing/foreign id falls through to the normal boot.
+  try{
+    const _mid=String(new URLSearchParams(location.search).get('map')||'');
+    if(/^[A-Za-z0-9_-]+$/.test(_mid) && await loadMap(_mid)) return;
+  }catch(e){ if(window.MINDSPARK_HOST) throw e; }
   let idx=[];
   try{ idx=await Store.list(); }catch(e){ if(window.MINDSPARK_HOST) throw e; console.warn('could not list maps; starting with an empty list:', e.message); }
   if(idx && idx.length){
@@ -18252,6 +18277,7 @@ async function consumePendingImport(){
         themeSize:p.themeSize, layoutConfig:p.layoutConfig, styleConfig:p.styleConfig, lookConfig:p.lookConfig, themeConfig:p.themeConfig });   // an editable copy keeps the map's settings
   sel=map.rootId; history=[]; hpos=-1; pushHistory();
   $('#mapTitle').value=map.title;
+  setMapUrl(map.id);
   render(); fit();
   if(typeof Store!=='undefined' && Store){ try{ await Store.save(map); }catch(e){ console.warn('saving the editable copy failed:', e.message); toast('Copy created, but saving failed - it is local only'); } }
   refreshList();

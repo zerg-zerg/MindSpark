@@ -14,3 +14,4 @@ public/.nojekyll
 .env*
 !.env.example
 .omo
+.openchamber
