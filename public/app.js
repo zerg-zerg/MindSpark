@@ -7967,7 +7967,8 @@ function setMapUrl(id){
     const u=new URL(location.href);
     if(id) u.searchParams.set('map', id); else u.searchParams.delete('map');
     const next=u.pathname+u.search+u.hash;
-    if(next !== location.pathname+location.search+location.hash) history.replaceState(null,'',next);
+    // `history` is the undo stack in this file - the browser API is window.history.
+    if(next !== location.pathname+location.search+location.hash) window.history.replaceState(null,'',next);
   }catch(e){}   // cosmetic URL sync - the map switch itself already succeeded
 }
 // Per-map "⋮" menu (Duplicate / Delete) for the sidebar - one open at a time,

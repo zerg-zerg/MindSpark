@@ -25,7 +25,7 @@ function urlHarness(href) {
       location.href = new URL(url, location.href).href;
     },
   };
-  const { setMapUrl } = loadFns(['setMapUrl'], { URL, location, history });
+  const { setMapUrl } = loadFns(['setMapUrl'], { URL, location, window: { history }, history: [] });
   return { location, writes, setMapUrl };
 }
 
